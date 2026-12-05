@@ -1,0 +1,41 @@
+{
+  "date_line": "FRIDAY",
+  "date": "5 DECEMBER 2026",
+  "date_check": "DATE CHECK ✓ 5 DEC 2026",
+  "dek": "US jet down near the strait — Trump says pilot in “great shape”; cause unconfirmed.",
+  "lead": {
+    "kicker": "MIDDLE EAST · DEFENCE — LEAD",
+    "headline": "F-16 DOWN NEAR HORMUZ — PILOT RESCUED BY DRONE BOAT",
+    "sources": [
+      "Wall Street Journal (scoop, Shelby Holliday) — first reports ~00:07 UTC 5 Dec",
+      "Washington Post — Pentagon treating as likely Iranian SAM shootdown",
+      "CNN / Reuters / NY Post — updated ~02:44 UTC 5 Dec",
+      "IANS — dateline Washington, Dec 5; The Aviationist — published 2026-12-05"
+    ]
+  },
+  "cards": [
+    {
+      "kicker": "UNITED STATES · POLITICS",
+      "headline": "TRUMP TEASES WALTZ SHAKEUP AT REAGAN FORUM",
+      "sources": [
+        "NY Post — updated ~03:00-03:44 UTC 5 Dec; speech Fri evening, Simi Valley CA"
+      ]
+    },
+    {
+      "kicker": "UNITED STATES · SPORT",
+      "headline": "CHIP KELLY RETURNS TO OREGON AS OFFENSIVE COORDINATOR",
+      "sources": [
+        "NBC Sports — official announcement published 2026-12-05T02:08:22Z",
+        "USA TODAY / 247sports — hire official Fri evening; 3-year deal ~$2.8M/yr"
+      ]
+    }
+  ],
+  "chips": [
+    "3 VERIFIED STORIES",
+    "2 REGIONS COVERED",
+    "EARLY EDITION · 05:30 UTC"
+  ],
+  "honesty": "EARLY EDITION — MORE STORIES AS 5 DECEMBER DEVELOPS · ALL STORIES FIRST PUBLISHED ON/AFTER 00:00 UTC",
+  "footer_left": "UTC 00 · 06 · 12 · 18 · 24 — THE DAY MOVES WEST",
+  "footer_right": "NEWS IMAGE · 5 DEC 2026"
+}
