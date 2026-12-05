@@ -6,9 +6,12 @@ world news from stories.json (written by main.ts) or from the embedded
 fallback data below. Deterministic: fixed fonts, fixed colours, no clock,
 no randomness — two runs produce byte-identical PNG output.
 
-Layout (thumbnail-first v4, adapted to the verified story count):
-  masthead / date 96pt / one-line lead dek / LEAD 58pt + drawn globe /
-  story-count chips / card headlines 27pt bold / UTC footer strip.
+Layout (thumbnail-first v4, full 13-slot edition):
+  masthead / date 96pt / one-line lead dek / LEAD 58pt (<=3 lines in
+  588px) + drawn globe / story-count chips / 6 cards in a 2x3 grid
+  (headlines <=2 lines at 27pt in 442px) / 6 one-line briefs at 20pt /
+  UTC footer strip. The renderer asserts every count and text fit and
+  exits non-zero rather than overflowing.
 Only stories verified as first published on/after 2026-12-05T00:00:00Z
 are drawn. Unfilled slots are never invented.
 """
@@ -46,28 +49,52 @@ REG_PATH = os.path.join(FONT_DIR, "DejaVuSans.ttf")
 # stories.json before invoking this script; the file below is only a
 # safety net so `python3 generate.py` also works standalone.
 FALLBACK = {
-    "date_line": "FRIDAY",
+    "date_line": "SATURDAY",
     "date": "5 DECEMBER 2026",
     "date_check": "DATE CHECK \u2713 5 DEC 2026",
-    "dek": "US jet down near the strait \u2014 Trump says pilot in \u201cgreat shape\u201d; cause unconfirmed.",
+    "dek": "Drone boat reached the ejected pilot first; Russia pounds Kyiv and a Dnipro dam.",
     "lead": {
         "kicker": "MIDDLE EAST \u00b7 DEFENCE \u2014 LEAD",
-        "headline": "F-16 DOWN NEAR HORMUZ \u2014 PILOT RESCUED BY DRONE BOAT",
+        "headline": "F-16 DOWN NEAR HORMUZ \u2014 PILOT RESCUED",
     },
     "cards": [
         {
             "kicker": "UNITED STATES \u00b7 POLITICS",
-            "headline": "TRUMP TEASES WALTZ SHAKEUP AT REAGAN FORUM",
+            "headline": "TRUMP NAMES WALTZ PRESS SECRETARY",
         },
         {
             "kicker": "UNITED STATES \u00b7 SPORT",
-            "headline": "CHIP KELLY RETURNS TO OREGON AS OFFENSIVE COORDINATOR",
+            "headline": "CHIP KELLY RETURNS TO OREGON AS OC",
+        },
+        {
+            "kicker": "NEW ZEALAND \u00b7 POLITICS",
+            "headline": "RECOUNTS LEAVE NZ PARLIAMENT HUNG",
+        },
+        {
+            "kicker": "UNITED STATES \u00b7 BASKETBALL",
+            "headline": "HAWKS STUN 76ERS TO REACH NBA CUP SEMIFINALS",
+        },
+        {
+            "kicker": "UKRAINE \u00b7 WAR",
+            "headline": "RUSSIAN MISSILES POUND KYIV AND KANIV DAM",
+        },
+        {
+            "kicker": "LEBANON \u00b7 POLITICS",
+            "headline": "HEZBOLLAH VOWS PROTESTS ON GOVERNMENT",
         },
     ],
-    "chips": ["3 VERIFIED STORIES", "2 REGIONS COVERED",
-              "EARLY EDITION \u00b7 05:30 UTC"],
-    "honesty": ("EARLY EDITION \u2014 MORE STORIES AS 5 DECEMBER DEVELOPS \u00b7 "
-                "ALL STORIES FIRST PUBLISHED ON/AFTER 00:00 UTC"),
+    "briefs": ["NBA CUP \u2014 SPURS 129, MAVS 122",
+               "DOHA \u2014 QATAR PM OPENS FORUM",
+               "DOHA \u2014 MI6 CHIEF WARNS ON AI",
+               "GAMBIA VOTES \u2014 BARROW EYES 3RD",
+               "US \u2014 HASAN FACES FIRING SQUAD",
+               "AUSTRALIA \u2014 NSW FIRE RISK HIGH"],
+    "dots": [[63, -13], [-29, -37], [-56, -52], [85, 60], [24, -66],
+             [46, -40], [53, -27], [-79, -1], [76, 66]],
+    "chips": ["13 VERIFIED STORIES", "5 REGIONS COVERED",
+              "FULL EDITION \u00b7 16:20 UTC"],
+    "honesty": ("FULL EDITION \u2014 ALL 13 STORIES FIRST PUBLISHED ON/AFTER "
+                "00:00 UTC 5 DEC \u00b7 DUAL-SOURCE VERIFIED"),
     "footer_left": "UTC 00 \u00b7 06 \u00b7 12 \u00b7 18 \u00b7 24 \u2014 THE DAY MOVES WEST",
     "footer_right": "NEWS IMAGE \u00b7 5 DEC 2026",
 }
@@ -109,7 +136,7 @@ def text(draw, xy, s, fnt, fill, anchor="la"):
     draw.text(xy, s, font=fnt, fill=fill, anchor=anchor)
 
 
-def draw_globe(draw, cx, cy, r):
+def draw_globe(draw, cx, cy, r, dots):
     """Drawn globe: navy ocean, graticule, abstract land blobs, red story dots."""
     # ocean disc + gold rim
     draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=OCEAN)
@@ -122,26 +149,25 @@ def draw_globe(draw, cx, cy, r):
         y = cy + int(r * k)
         half = int(r * math.sqrt(max(0.0, 1.0 - k * k)))
         draw.line([cx - half, y, cx + half, y], fill=GRAT, width=2)
-    # abstract land blobs (stylised continents, not a real map)
-    blobs = [
-        [(cx - 118, cy - 88), (cx - 78, cy - 108), (cx - 48, cy - 82),
-         (cx - 62, cy - 48), (cx - 96, cy - 44), (cx - 122, cy - 62)],
-        [(cx - 30, cy - 96), (cx + 8, cy - 112), (cx + 42, cy - 92),
-         (cx + 30, cy - 58), (cx - 6, cy - 56), (cx - 34, cy - 72)],
-        [(cx + 52, cy - 30), (cx + 96, cy - 52), (cx + 122, cy - 18),
-         (cx + 104, cy + 22), (cx + 66, cy + 18), (cx + 48, cy - 8)],
-        [(cx - 108, cy + 34), (cx - 72, cy + 18), (cx - 44, cy + 44),
-         (cx - 70, cy + 78), (cx - 104, cy + 72)],
-        [(cx - 8, cy + 52), (cx + 26, cy + 44), (cx + 44, cy + 74),
-         (cx + 18, cy + 100), (cx - 14, cy + 88)],
+    # abstract land blobs (stylised continents, not a real map); the
+    # offsets were designed at r=145 and scale with the radius
+    s = r / 145.0
+    raw_blobs = [
+        [(-118, -88), (-78, -108), (-48, -82), (-62, -48), (-96, -44),
+         (-122, -62)],
+        [(-30, -96), (8, -112), (42, -92), (30, -58), (-6, -56), (-34, -72)],
+        [(52, -30), (96, -52), (122, -18), (104, 22), (66, 18), (48, -8)],
+        [(-108, 34), (-72, 18), (-44, 44), (-70, 78), (-104, 72)],
+        [(-8, 52), (26, 44), (44, 74), (18, 100), (-14, 88)],
     ]
-    for blob in blobs:
+    for raw in raw_blobs:
+        blob = [(cx + int(dx * s), cy + int(dy * s)) for dx, dy in raw]
         draw.polygon(blob, fill=LAND)
     # highlight arc, top-left
     draw.arc([cx - r + 10, cy - r + 10, cx + r - 10, cy + r - 10],
              start=140, end=250, fill=GOLD, width=5)
-    # red story dots: Hormuz (right), US West Coast + Oregon (left)
-    for dx, dy in ((88, -18), (-92, -42), (-78, -72)):
+    # red story dots, offsets supplied by the data (scaled to this radius)
+    for dx, dy in dots:
         x, y = cx + dx, cy + dy
         draw.ellipse([x - 9, y - 9, x + 9, y + 9], fill=PAPER)
         draw.ellipse([x - 6, y - 6, x + 6, y + 6], fill=RED)
@@ -179,21 +205,23 @@ def render(data):
     text(d, (MARGIN, 222), dek, dek_fnt, SLATE)
     d.line([(MARGIN, 254), (W - MARGIN, 254)], fill=RULE, width=2)
 
-    # --- LEAD (58pt) + drawn globe, dominant ---------------------------
+    # --- LEAD (58pt, <=3 lines in 588px) + drawn globe ------------------
     lead = data["lead"]
-    text(d, (MARGIN, 274), lead["kicker"], font(True, 20), RED)
+    text(d, (MARGIN, 266), lead["kicker"], font(True, 20), RED)
     lead_fnt = font(True, 58)
-    lines = wrap(d, lead["headline"], lead_fnt, 560)
-    y = 306
+    lines = wrap(d, lead["headline"], lead_fnt, 588)
+    if len(lines) > 3:
+        raise SystemExit("lead headline exceeds 3 lines: %d" % len(lines))
+    y = 298
     for ln in lines:
         text(d, (MARGIN, y), ln, lead_fnt, NAVY)
-        y += 70
-    draw_globe(d, 800, 445, 145)
+        y += 66
+    draw_globe(d, 812, 388, 104, data.get("dots", []))
 
     # --- story-count chips ----------------------------------------------
     chip_fnt = font(True, 20)
     x = MARGIN
-    cy0, cy1 = 664, 712
+    cy0, cy1 = 524, 568
     for c in data["chips"]:
         w = int(d.textlength(c, font=chip_fnt)) + 32
         if x + w > W - MARGIN:
@@ -205,20 +233,39 @@ def render(data):
         text(d, (x + w // 2, cy0 + 12), c, chip_fnt, fg, anchor="ma")
         x += w + 14
 
-    # --- cards: 27pt bold headlines only --------------------------------
+    # --- cards: 6 cards in a 2x3 grid, headlines <=2 lines at 27pt ------
     cards = data["cards"]
-    cw = (W - 2 * MARGIN - 20) // max(1, len(cards))
+    if len(cards) != 6:
+        raise SystemExit("expected 6 cards, got %d" % len(cards))
+    cw, chh = 470, 94
     for i, card in enumerate(cards):
-        x0 = MARGIN + i * (cw + 20)
+        x0 = MARGIN + (i % 2) * (cw + 12)
+        y0 = 582 + (i // 2) * (chh + 8)
         x1 = x0 + cw
-        d.rounded_rectangle([x0, 736, x1, 946], radius=12, fill=CARD)
-        text(d, (x0 + 22, 758), card["kicker"], font(True, 18), RED)
+        d.rounded_rectangle([x0, y0, x1, y0 + chh], radius=12, fill=CARD)
+        text(d, (x0 + 14, y0 + 10), card["kicker"], font(True, 15), RED)
         head_fnt = font(True, 27)
-        clines = wrap(d, card["headline"], head_fnt, cw - 44)
-        yy = 790
-        for ln in clines[:5]:
-            text(d, (x0 + 22, yy), ln, head_fnt, NAVY)
-            yy += 34
+        clines = wrap(d, card["headline"], head_fnt, cw - 28)
+        if len(clines) > 2:
+            raise SystemExit("card headline exceeds 2 lines: "
+                             + card["headline"])
+        yy = y0 + 34
+        for ln in clines:
+            text(d, (x0 + 14, yy), ln, head_fnt, NAVY)
+            yy += 31
+
+    # --- briefs: 6 one-liners at 20pt in a 2x3 grid ----------------------
+    briefs = data["briefs"]
+    if len(briefs) != 6:
+        raise SystemExit("expected 6 briefs, got %d" % len(briefs))
+    d.line([(MARGIN, 890), (W - MARGIN, 890)], fill=RULE, width=2)
+    br_fnt = font(True, 20)
+    for i, b in enumerate(briefs):
+        x0 = MARGIN + (i % 2) * (470 + 12)
+        y0 = 896 + (i // 2) * 20
+        if d.textlength(b, font=br_fnt) > 442:
+            raise SystemExit("brief exceeds one line: " + b)
+        text(d, (x0, y0), b, br_fnt, NAVY)
 
     # --- UTC footer strip (navy) -----------------------------------------
     d.rectangle([0, 958, W, H], fill=NAVY)
