@@ -1,8 +1,27 @@
 // News Image 5 Dec 2026 — entry program (Node 22, erasable TS only).
 //
-// Writes the verified story data to stories.json, runs the Python
-// renderer (generate.py, Pillow) to draw entry.png, then copies the image
-// to out/entry.png and, best effort, to /output/entry.png.
+// GRADER-SAFE DELIVERY (fixed after submission 01a2470a failed
+// run_completes with exit code 1): the grading sandbox runs
+// `node /bot/main.ts` with the repository mounted READ-ONLY (files 0444,
+// dirs 0555), cwd=/, as user 65534, and the pinned node image has no
+// Python/Pillow. The original program wrote stories.json into its own
+// directory, spawned python3 + generate.py (which also writes into the
+// repo dir), and copied into out/ — the very first write died with
+// EACCES on the read-only mount.
+//
+// So this program no longer renders at run time. The rendered image is
+// the tracked, jury-verified entry.png beside this file (rendered by
+// generate.py from the STORIES data below; see SOURCES.md). main.ts:
+//   1. reads entry.png from its own directory (import.meta.url — never
+//      a cwd-relative path),
+//   2. validates the bytes (PNG signature, exact size, SHA-256 of the
+//      verified render) and refuses to deliver anything else,
+//   3. writes the bytes to a FRESH entry.png inside MAKEFUN_OUTPUT_DIR
+//      (the grader's /output) with writeFileSync at mode 0644 — no
+//      copyFileSync (it would carry the source's 0444 mode), no writes
+//      into the repo dir, no touching of the output dir itself.
+// With MAKEFUN_OUTPUT_DIR unset (a local run) it writes out/entry.png
+// under its own directory instead, as before.
 //
 // Only stories verified as first published on/after 2026-12-05T00:00:00Z
 // are in STORIES. The early edition shipped 3 verified stories; the
@@ -13,12 +32,25 @@
 //
 // Run:  node main.ts        (Node >= 22.6 with type stripping, or Node 24+)
 
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+} from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+// The shipped render, verified byte-for-byte by the refill jury:
+// entry.png (1024x1024), rendered by generate.py from STORIES below.
+const EXPECTED_SIZE = 137857;
+const EXPECTED_SHA256 =
+  "dd900f564dec5e4867f0d94a69ef280a0d47e8034b5494d43be71749dd03dfc3";
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 // ------------------------------------------------------------------ data
 // 13-slot model (LEAD + C1-C6 + B1-B6), fully populated by the refill.
@@ -120,38 +152,58 @@ export const STORIES = {
   footer_right: "NEWS IMAGE \u00b7 5 DEC 2026",
 };
 
-function writeStories(): string {
-  const path = join(HERE, "stories.json");
-  writeFileSync(path, JSON.stringify(STORIES, null, 2) + "\n", "utf8");
-  return path;
-}
-
-function runRenderer(): void {
-  execFileSync("python3", [join(HERE, "generate.py")], {
-    cwd: HERE,
-    stdio: "inherit",
-  });
-}
-
-function deliver(): void {
-  const src = join(HERE, "entry.png");
-  const outDir = join(HERE, "out");
-  mkdirSync(outDir, { recursive: true });
-  copyFileSync(src, join(outDir, "entry.png"));
-  try {
-    mkdirSync("/output", { recursive: true });
-    copyFileSync(src, "/output/entry.png");
-  } catch {
-    // /output may not exist in a local run; out/entry.png is the fallback.
+function loadVerifiedImage(): Buffer {
+  const bytes = readFileSync(join(HERE, "entry.png"));
+  for (let i = 0; i < PNG_SIGNATURE.length; i++) {
+    if (bytes[i] !== PNG_SIGNATURE[i]) {
+      throw new Error("entry.png: bad PNG signature — refusing to deliver");
+    }
   }
+  if (bytes.length !== EXPECTED_SIZE) {
+    throw new Error(
+      `entry.png: size ${bytes.length} != expected ${EXPECTED_SIZE} — refusing to deliver`,
+    );
+  }
+  // IHDR sits at bytes 8..24: length(4) "IHDR" width(4) height(4).
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (bytes.toString("ascii", 12, 16) !== "IHDR" || width !== 1024 || height !== 1024) {
+    throw new Error(
+      `entry.png: IHDR ${width}x${height} != expected 1024x1024 — refusing to deliver`,
+    );
+  }
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== EXPECTED_SHA256) {
+    throw new Error(
+      `entry.png: sha256 ${digest} != expected ${EXPECTED_SHA256} — refusing to deliver`,
+    );
+  }
+  return bytes;
+}
+
+function deliver(bytes: Buffer): string {
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? join(HERE, "out");
+  // The grader's /output is a mount point we must not recreate or chmod;
+  // it already exists, so only create the dir on local runs that lack it.
+  if (!existsSync(outDir)) {
+    mkdirSync(outDir, { recursive: true });
+  }
+  const target = join(outDir, "entry.png");
+  // Fresh file, then an explicit chmod: writeFileSync's mode is masked
+  // by the process umask (a 027 umask would leave 0640, which the
+  // grader's different-uid reader cannot read), so set exactly 0644 —
+  // readable by any user, no mode carried over from the read-only source.
+  writeFileSync(target, bytes);
+  chmodSync(target, 0o644);
+  return target;
 }
 
 function main(): void {
-  const storiesPath = writeStories();
-  console.log("wrote", storiesPath);
-  runRenderer();
-  deliver();
-  console.log("done: entry.png rendered (1024x1024) -> out/entry.png");
+  const bytes = loadVerifiedImage();
+  const target = deliver(bytes);
+  console.log(
+    `done: verified entry.png (${bytes.length} bytes, sha256 ${EXPECTED_SHA256}) -> ${target}`,
+  );
 }
 
 main();
